@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AquaPulse-BLR · Flood &amp; commute intelligence</title>
+  <meta name="description" content="Real-time urban waterlogging and flash-flood risk intelligence with a smart commute assistant for Bengaluru.">
+  <meta name="theme-color" content="#0b3b4c">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="app-header">
+  <div class="header-top">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true">
+        <path d="M24 4c7 9 13 15.5 13 23a13 13 0 0 1-26 0C11 19.5 17 13 24 4Z" fill="currentColor" opacity=".16"/>
+        <path d="M24 7c5.6 7.4 10.4 12.9 10.4 19.2a10.4 10.4 0 0 1-20.8 0C13.6 19.9 18.4 14.4 24 7Z" fill="none" stroke="currentColor" stroke-width="2.2"/>
+        <path d="M18 28c2.6-4.6 6-7.4 10-9.6M18 33c3-3 6.6-5 10.5-6.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
+      <div class="brand-text">
+        <h1>AquaPulse <span>BLR</span></h1>
+        <p>Waterlogging &amp; commute intelligence · Bengaluru</p>
+      </div>
+    </div>
+
+    <nav class="tabs" role="tablist" aria-label="Dashboard sections">
+      <button class="tab is-active" id="tab-flood" role="tab" aria-selected="true" aria-controls="panel-flood" type="button">
+        Flood Detection
+      </button>
+      <button class="tab" id="tab-traffic" role="tab" aria-selected="false" aria-controls="panel-traffic" type="button" tabindex="-1">
+        Traffic, Fare &amp; Reminders
+      </button>
+    </nav>
+
+    <div class="header-actions">
+      <span class="mode-badge" id="mode-badge" title="Data mode">Starting…</span>
+      <a class="btn ghost small" href="/docs" target="_blank" rel="noopener">API docs</a>
+    </div>
+  </div>
+
+  <div class="status-strip" aria-live="polite">
+    <div class="status-item">
+      <span class="status-label">Rainfall now</span>
+      <strong id="status-rain">—</strong>
+      <span class="status-note" id="status-rain-note">Loading…</span>
+    </div>
+    <div class="status-item">
+      <span class="status-label">Overall city risk</span>
+      <strong id="status-risk"><span class="dot" id="status-risk-dot"></span><span id="status-risk-label">—</span></strong>
+      <span class="status-note" id="status-risk-note"></span>
+    </div>
+    <div class="status-item">
+      <span class="status-label">Data freshness</span>
+      <strong id="status-fresh">—</strong>
+      <span class="status-note"><span id="status-source"></span> <span class="badge stale" id="stale-badge" hidden>Data may be outdated</span></span>
+    </div>
+    <button class="btn ghost small status-refresh" id="refresh-status" type="button" aria-label="Refresh status">
+      <span aria-hidden="true">⟳</span> Refresh
+    </button>
+  </div>
+</header>
+
+<main id="main">
+  <!-- ============================= FLOOD DETECTION ============================= -->
+  <section id="panel-flood" role="tabpanel" aria-labelledby="tab-flood" tabindex="-1">
+    <div class="panel-head">
+      <div>
+        <h2>Flood Detection</h2>
+        <p class="lead">Score alternative routes around waterlogging, or monitor wards across the city.</p>
+      </div>
+      <div class="segmented" role="group" aria-label="Choose view mode">
+        <button class="seg is-active" data-mode="citizen" aria-pressed="true" type="button">Citizen</button>
+        <button class="seg" data-mode="official" aria-pressed="false" type="button">Official</button>
+      </div>
+    </div>
+
+    <!-- Citizen -->
+    <div id="citizen-view">
+      <form class="card planner" id="route-form" novalidate>
+        <div class="field-grid">
+          <div class="field">
+            <label for="from-input">From</label>
+            <div class="input-row">
+              <input id="from-input" name="from" type="text" placeholder="e.g. Avalahalli" autocomplete="off"
+                     aria-autocomplete="list" aria-controls="from-suggest" aria-describedby="voice-help">
+              <button class="mic" type="button" data-target="from-input" aria-label="Speak the origin place">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3Zm7 9a7 7 0 0 1-6 6.9V22h-2v-3.1A7 7 0 0 1 5 12h2a5 5 0 0 0 10 0h2Z" fill="currentColor"/></svg>
+              </button>
+              <button class="swap" type="button" id="swap-places" aria-label="Swap origin and destination">⇄</button>
+            </div>
+            <div class="suggestions" id="from-suggest" role="listbox" hidden></div>
+          </div>
+
+          <div class="field">
+            <label for="to-input">To</label>
+            <div class="input-row">
+              <input id="to-input" name="to" type="text" placeholder="e.g. Yelahanka" autocomplete="off"
+                     aria-autocomplete="list" aria-controls="to-suggest" aria-describedby="voice-help">
+              <button class="mic" type="button" data-target="to-input" aria-label="Speak the destination place">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3Zm7 9a7 7 0 0 1-6 6.9V22h-2v-3.1A7 7 0 0 1 5 12h2a5 5 0 0 0 10 0h2Z" fill="currentColor"/></svg>
+              </button>
+            </div>
+            <div class="suggestions" id="to-suggest" role="listbox" hidden></div>
+          </div>
+
+          <div class="field voice-field">
+            <label for="voice-lang">Voice language</label>
+            <select id="voice-lang">
+              <option value="en-IN" data-code="en">English (India)</option>
+              <option value="kn-IN" data-code="kn">ಕನ್ನಡ · Kannada</option>
+              <option value="hi-IN" data-code="hi">हिन्दी · Hindi</option>
+              <option value="ta-IN" data-code="ta">தமிழ் · Tamil</option>
+              <option value="te-IN" data-code="te">తెలుగు · Telugu</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="chips" id="route-chips" aria-label="Example trips"></div>
+
+        <div class="actions">
+          <button class="btn primary" id="find-routes" type="submit">Find safe routes</button>
+          <button class="btn" id="toggle-citizen-map" type="button" aria-expanded="false" aria-controls="citizen-map-card">
+            Show Map
+          </button>
+          <button class="btn ghost" id="open-report" type="button">Report waterlogging</button>
+        </div>
+        <p class="hint" id="voice-help">Tip: use the microphone for Kannada, Hindi, Tamil or Telugu. Voice needs Chrome and an HTTPS (or localhost) page.</p>
+      </form>
+
+      <div class="callout" id="citizen-message" role="status" hidden></div>
+      <div class="stack" id="route-results"></div>
+
+      <div class="card map-card" id="citizen-map-card" hidden>
+        <div class="card-head">
+          <h3>Route map</h3>
+          <button class="btn ghost small" id="hide-citizen-map" type="button">Hide</button>
+        </div>
+        <div class="map" id="citizen-map" role="application" aria-label="Map of the selected route and flood hotspots"></div>
+        <div class="legend" aria-label="Map legend">
+          <span><i class="swatch safe"></i> Low risk</span>
+          <span><i class="swatch caution"></i> Moderate</span>
+          <span><i class="swatch high"></i> High</span>
+          <span><i class="swatch severe"></i> Severe</span>
+          <span><i class="swatch hotspot"></i> Flood hotspot</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Official -->
+    <div id="official-view" hidden>
+      <div class="official-grid">
+        <div class="card map-card">
+          <div class="card-head">
+            <h3>City monitoring map</h3>
+            <div class="layer-toggles" role="group" aria-label="Map layers">
+              <label><input type="checkbox" id="layer-hotspots" checked> Hotspots</label>
+              <label><input type="checkbox" id="layer-wards" checked> Wards</label>
+              <label><input type="checkbox" id="layer-rain" checked> Rain</label>
+              <label><input type="checkbox" id="layer-history"> History</label>
+            </div>
+          </div>
+          <div class="map tall" id="official-map" role="application" aria-label="Live monitoring map of Bengaluru wards and flood hotspots"></div>
+          <div class="legend" aria-label="Map legend">
+            <span><i class="swatch safe"></i> Low</span>
+            <span><i class="swatch caution"></i> Moderate</span>
+            <span><i class="swatch high"></i> High</span>
+            <span><i class="swatch severe"></i> Severe / red alert</span>
+            <span><i class="swatch rain"></i> Rainfall</span>
+          </div>
+        </div>
+
+        <aside class="stack">
+          <div class="card">
+            <div class="card-head"><h3>Simulate heavy rain</h3><span class="pill demo">Demo</span></div>
+            <p class="muted small">Overrides rainfall city-wide so a red alert can be demonstrated live. Use the outage button to show the cached-data fallback.</p>
+            <label class="range-row" for="rain-slider">
+              <span id="rain-value">12 mm/hr</span>
+              <input type="range" id="rain-slider" min="0" max="80" step="1" value="12"
+                     aria-valuetext="12 millimetres per hour">
+            </label>
+            <div class="chips">
+              <button class="chip" type="button" data-rain="0">Clear</button>
+              <button class="chip" type="button" data-rain="8">Light</button>
+              <button class="chip" type="button" data-rain="28">Heavy</button>
+              <button class="chip danger" type="button" data-rain="65">Cloudburst</button>
+            </div>
+            <div class="actions" style="margin-top:.5rem">
+              <button class="btn ghost small" id="reset-rain" type="button">Return to live data</button>
+              <button class="btn ghost small" id="simulate-outage" type="button" aria-pressed="false">
+                Simulate upstream outage
+              </button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h3>Alert feed</h3><span class="pill" id="alert-count">0 active</span></div>
+            <div class="feed" id="alert-feed">
+              <p class="muted small">No alerts yet. Alerts appear here and on the map.</p>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h3>Official order</h3></div>
+            <div class="two-col">
+              <label class="mini-field">Issuing authority
+                <input id="order-authority" type="text" value="BBMP Storm Water Drain Department" maxlength="120">
+              </label>
+              <label class="mini-field">Signing officer
+                <input id="order-officer" type="text" value="Chief Engineer (Storm Water Drains)" maxlength="100">
+              </label>
+            </div>
+            <button class="btn primary" id="generate-order" type="button">Generate Official Order</button>
+            <p class="muted small">Opens a single-page A4 order with affected wards, directives and a map snapshot.</p>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h3>Ward risk</h3><button class="btn ghost small" id="toggle-zone-list" type="button" aria-expanded="true">Collapse</button></div>
+            <ul class="zone-list" id="zone-list"></ul>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= TRAFFIC, FARE & REMINDERS ======================== -->
+  <section id="panel-traffic" role="tabpanel" aria-labelledby="tab-traffic" tabindex="-1" hidden>
+    <div class="panel-head">
+      <div>
+        <h2>Traffic, Fare &amp; Reminders</h2>
+        <p class="lead">BMTC options with stage fares, live congestion, and a leave-by reminder for your trip.</p>
+      </div>
+    </div>
+
+    <form class="card planner" id="transit-form" novalidate>
+      <div class="field-grid">
+        <div class="field">
+          <label for="pickup-input">Pickup</label>
+          <div class="input-row">
+            <input id="pickup-input" type="text" placeholder="e.g. Majestic" autocomplete="off"
+                   aria-autocomplete="list" aria-controls="pickup-suggest">
+            <button class="mic" type="button" data-target="pickup-input" aria-label="Speak the pickup place">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3Zm7 9a7 7 0 0 1-6 6.9V22h-2v-3.1A7 7 0 0 1 5 12h2a5 5 0 0 0 10 0h2Z" fill="currentColor"/></svg>
+            </button>
+          </div>
+          <div class="suggestions" id="pickup-suggest" role="listbox" hidden></div>
+        </div>
+        <div class="field">
+          <label for="drop-input">Drop</label>
+          <div class="input-row">
+            <input id="drop-input" type="text" placeholder="e.g. Whitefield" autocomplete="off"
+                   aria-autocomplete="list" aria-controls="drop-suggest">
+            <button class="mic" type="button" data-target="drop-input" aria-label="Speak the drop place">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3Zm7 9a7 7 0 0 1-6 6.9V22h-2v-3.1A7 7 0 0 1 5 12h2a5 5 0 0 0 10 0h2Z" fill="currentColor"/></svg>
+            </button>
+          </div>
+          <div class="suggestions" id="drop-suggest" role="listbox" hidden></div>
+        </div>
+        <div class="field voice-field">
+          <label for="voice-lang-transit">Voice language</label>
+          <select id="voice-lang-transit" aria-label="Voice language for the traffic tab">
+            <option value="en-IN" data-code="en">English (India)</option>
+            <option value="kn-IN" data-code="kn">ಕನ್ನಡ · Kannada</option>
+            <option value="hi-IN" data-code="hi">हिन्दी · Hindi</option>
+            <option value="ta-IN" data-code="ta">தமிழ் · Tamil</option>
+            <option value="te-IN" data-code="te">తెలుగు · Telugu</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="chips" id="transit-chips" aria-label="Quick destinations"></div>
+
+      <div class="actions">
+        <button class="btn primary" id="find-transit" type="submit">Find buses &amp; fares</button>
+        <button class="btn" id="toggle-transit-map" type="button" aria-expanded="false" aria-controls="transit-map-card">View on Map</button>
+        <button class="btn ghost" id="enable-notifications" type="button">Enable reminders</button>
+      </div>
+    </form>
+
+    <div class="callout" id="transit-message" role="status" hidden></div>
+    <div class="stack" id="transit-results"></div>
+
+    <div class="card map-card" id="transit-map-card" hidden>
+      <div class="card-head">
+        <h3>Route and live buses</h3>
+        <button class="btn ghost small" id="hide-transit-map" type="button">Hide</button>
+      </div>
+      <div class="map" id="transit-map" role="application" aria-label="Map of the chosen bus route with simulated bus positions"></div>
+      <div class="legend">
+        <span><i class="swatch bus"></i> Simulated bus</span>
+        <span><i class="swatch route"></i> Bus corridor</span>
+        <span><i class="swatch hotspot"></i> Flood hotspot</span>
+      </div>
+      <p class="muted small" id="transit-live-note"></p>
+    </div>
+  </section>
+</main>
+
+<footer class="app-footer">
+  <p>
+    AquaPulse-BLR is a decision-support demo. Flood risk is modelled from rainfall, terrain and
+    reported history; it is not an official BBMP warning. In an emergency call <a href="tel:112">112</a>.
+  </p>
+  <p class="muted small">Data: OpenWeatherMap · TomTom · OpenStreetMap / OSRM · bundled BMTC-style teaching dataset.</p>
+</footer>
+
+<!-- Red alert modal -->
+<div class="modal-backdrop" id="alert-modal" hidden>
+  <div class="modal alert-modal" role="alertdialog" aria-modal="true" aria-labelledby="alert-title" aria-describedby="alert-message">
+    <div class="alert-flag"><span class="alert-pulse" aria-hidden="true"></span> RED ALERT · SEVERE FLOOD RISK</div>
+    <h2 id="alert-title">Zone alert</h2>
+    <p id="alert-message"></p>
+    <ul class="alert-zones" id="alert-zones"></ul>
+    <div class="alert-actions">
+      <button class="btn" id="mute-alarm" type="button" aria-pressed="false">Mute alarm</button>
+      <button class="btn danger" id="ack-alert" type="button">Acknowledge</button>
+    </div>
+    <p class="small muted" id="alert-audit"></p>
+  </div>
+</div>
+
+<!-- Crowd report modal -->
+<div class="modal-backdrop" id="report-modal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="report-title">
+    <div class="card-head">
+      <h2 id="report-title">Report waterlogging</h2>
+      <button class="icon-btn" type="button" data-close-modal="report-modal" aria-label="Close report form">✕</button>
+    </div>
+    <form id="report-form" class="stack-tight">
+      <label class="field">Nearby hotspot
+        <select id="report-hotspot"></select>
+      </label>
+      <div class="two-col">
+        <label class="field">Water depth (cm)
+          <input id="report-depth" type="number" min="0" max="200" value="20" required>
+        </label>
+        <label class="field">Your name
+          <input id="report-reporter" type="text" maxlength="60" placeholder="Citizen">
+        </label>
+      </div>
+      <label class="field">What do you see?
+        <textarea id="report-note" rows="3" maxlength="500" placeholder="Knee-deep water, bus stuck near the underpass…"></textarea>
+      </label>
+      <label class="field">Photo (optional, under 2 MB)
+        <input id="report-photo" type="file" accept="image/*">
+      </label>
+      <p class="muted small" id="report-location">Location: the selected hotspot pin</p>
+      <div class="actions">
+        <button class="btn primary" type="submit">Submit report</button>
+        <button class="btn ghost" type="button" id="use-my-location">Use my location</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Printable order -->
+<div id="order-overlay" hidden>
+  <div class="order-toolbar no-print">
+    <button class="btn primary" id="print-order" type="button">Print order</button>
+    <button class="btn ghost" id="close-order" type="button">Close</button>
+  </div>
+  <article class="order-sheet" id="order-sheet" aria-label="Official flood advisory order"></article>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<noscript><p class="callout">AquaPulse-BLR needs JavaScript for maps, voice and live alerts.</p></noscript>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/static/app.js"></script>
+<script src="/static/flood.js"></script>
+<script src="/static/transit.js"></script>
+</body>
+</html>

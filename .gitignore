@@ -1,0 +1,23 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Local database and uploads
+*.db
+*.sqlite3
+uploads/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# Deployment / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,26 @@
+services:
+  web:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: sqlite:////data/aquapulse.db
+      UPLOAD_DIR: /data/uploads
+      # Optional Redis cache. The app falls back to in-memory if it is off.
+      REDIS_URL: redis://cache:6379/0
+    volumes:
+      - aquapulse-data:/data
+    depends_on:
+      cache:
+        condition: service_started
+    restart: unless-stopped
+
+  cache:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    restart: unless-stopped
+
+volumes:
+  aquapulse-data:
